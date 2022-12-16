@@ -1,0 +1,56 @@
+name: "PR | Cleanup"
+
+on:
+  pull_request:
+    types:
+      - closed
+    branches:
+      - 'develop'
+
+env:
+  SLACK_DEV_DEPLOY_CHANNEL_ID: C035XB3NL8N # gh-deploy-dev
+  DOMAIN_INT:  "int.sxdev.io"
+  HOSTED_ZONE_ID_INT: "Z3Q9T1J45UKWTV"
+  # REQUIRED - the name of the repository for the service
+  ECR_REPO: "naga/landing/group-ssr"
+  # REQUIRED - the name of the cache repository for the service, usually '${ECR_REPO}/cache'
+  ECR_CACHE_REPO: "naga/landing/group-ssr/cache"
+  # REQUIRED - k8s namespace for the service 
+  NAMESPACE: ""
+  # REQUIRED - path to kustomize overlay to be applied to service
+  KUSTOMIZE_OVERLAY: "./kube/pr/overlays/dev"
+  # REQUIRED - path to kustomize root folder
+  KUSTOMIZE_ROOT: "./kube/pr"
+
+jobs:
+  intermediate:
+    runs-on: small-runner
+    if: contains(github.head_ref, '_build_')
+    outputs:
+      SLACK_DEV_DEPLOY_CHANNEL_ID: ${{ env.SLACK_DEV_DEPLOY_CHANNEL_ID }}
+      HOSTED_ZONE_ID_INT: ${{ env.HOSTED_ZONE_ID_INT }}
+      DOMAIN_INT: ${{ env.DOMAIN_INT }}
+      NAMESPACE: ${{ env.NAMESPACE }}
+      KUSTOMIZE_OVERLAY: ${{ env.KUSTOMIZE_OVERLAY }}
+      KUSTOMIZE_ROOT: ${{ env.KUSTOMIZE_ROOT }}
+    steps:
+      - run: exit 0
+  
+  call-pr-cleanup:
+    needs: [intermediate]
+    uses: SwipeStoxGmbH/reusable-workflows/.github/workflows/pr_cleanup.yaml@master
+    if: contains(github.head_ref, '_build_')
+    with:
+      SLACK_DEV_DEPLOY_CHANNEL_ID: ${{ needs.intermediate.outputs.SLACK_DEV_DEPLOY_CHANNEL_ID }}
+      HOSTED_ZONE_ID_INT: ${{ needs.intermediate.outputs.HOSTED_ZONE_ID_INT }}
+      DOMAIN_INT: ${{ needs.intermediate.outputs.DOMAIN_INT }}
+      NAMESPACE: ${{ needs.intermediate.outputs.NAMESPACE }}
+      KUSTOMIZE_OVERLAY: ${{ needs.intermediate.outputs.KUSTOMIZE_OVERLAY }}
+      KUSTOMIZE_ROOT: ${{ needs.intermediate.outputs.KUSTOMIZE_ROOT }}
+    secrets:
+      slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
+      aws-access-key-id: ${{ secrets.DEV_AWS_ACCESS_KEY_ID }}
+      aws-secret-access-key: ${{ secrets.DEV_AWS_SECRET_ACCESS_KEY }}
+      aws-region: ${{ secrets.AWS_REGION_EU_WEST_1 }}
+      dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+      dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}

@@ -1,0 +1,62 @@
+name: "PROD | Deploy"
+
+on:  
+  workflow_dispatch:
+    inputs:
+      IMAGE_TAG:
+        description: "Image tag {BRANCH_NAME}-{SHA}"
+        required: true
+        type: string
+
+env:
+  SLACK_PROD_DEPLOY_CHANNEL_ID: C036TPVR6CQ # gh-deploy-prod
+  # REQUIRED - the name of the repository for the service
+  ECR_REPO: "naga/trading/saveload"
+  # REQUIRED - the name of the cache repository for the service, usually '${ECR_REPO}/cache'
+  ECR_CACHE_REPO: "naga/trading/saveload/cache"
+  # REQUIRED - k8s namespace for the service 
+  NAMESPACE: ""
+  # REQUIRED - path to kustomize overlay to be applied to service
+  KUSTOMIZE_OVERLAY: "./kube/main/overlays/production"
+  # REQUIRED - path to kustomize base
+  KUSTOMIZE_ROOT: "./kube/main"
+  # OPTIONAL - the ID of the CloudFront distribution. Used for CF Invalidations
+  CF_DISTRIBUTION_ID: ""
+  # OPTIONAL - Required if CF_DISTRIBUTION_ID is not empty
+  CF_INVALIDATION_PATHS: "/*"  # String of paths delimited by space: "/somePath1/* /somePath2/* /somePath3/subPath/*"
+
+jobs:
+
+  intermediate:
+    runs-on: small-prod-runner
+    outputs:
+      SLACK_PROD_DEPLOY_CHANNEL_ID: ${{ env.SLACK_PROD_DEPLOY_CHANNEL_ID }}
+      ECR_REPO: ${{ env.ECR_REPO }}
+      ECR_CACHE_REPO: ${{ env.ECR_CACHE_REPO }}
+      NAMESPACE: ${{ env.NAMESPACE }}
+      KUSTOMIZE_OVERLAY: ${{ env.KUSTOMIZE_OVERLAY }}
+      KUSTOMIZE_ROOT: ${{ env.KUSTOMIZE_ROOT }}
+      IMAGE_TAG: ${{ github.event.inputs.IMAGE_TAG }}
+      CF_DISTRIBUTION_ID: ${{ env.CF_DISTRIBUTION_ID }}
+      CF_INVALIDATION_PATHS: ${{ env.CF_INVALIDATION_PATHS }}
+    steps:
+      - run: exit 0
+
+  call_prod_deploy:
+    needs: [intermediate]
+    uses: SwipeStoxGmbH/reusable-workflows/.github/workflows/default_deploy_k8s_prod_pay.yaml@master
+    with:
+      SLACK_PROD_DEPLOY_CHANNEL_ID: ${{ needs.intermediate.outputs.SLACK_PROD_DEPLOY_CHANNEL_ID }}
+      NAMESPACE: ${{ needs.intermediate.outputs.NAMESPACE }}
+      KUSTOMIZE_OVERLAY: ${{ needs.intermediate.outputs.KUSTOMIZE_OVERLAY }}
+      KUSTOMIZE_ROOT: ${{ needs.intermediate.outputs.KUSTOMIZE_ROOT }}
+      IMAGE_TAG: ${{ needs.intermediate.outputs.IMAGE_TAG }}
+      CF_DISTRIBUTION_ID: ${{ needs.intermediate.outputs.CF_DISTRIBUTION_ID }}
+      CF_INVALIDATION_PATHS: ${{ needs.intermediate.outputs.CF_INVALIDATION_PATHS }}
+    secrets:
+      slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
+      aws-access-key-id: ${{ secrets.PROD_AWS_ACCESS_KEY_ID }}
+      aws-secret-access-key: ${{ secrets.PROD_AWS_SECRET_ACCESS_KEY }}
+      aws-region: ${{ secrets.AWS_REGION_EU_WEST_1 }}
+      dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+      dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}

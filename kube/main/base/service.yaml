@@ -3,6 +3,7 @@ kind: Service
 apiVersion: v1
 metadata:
   name: trading-saveload
+  namespace: trading
   annotations:
     alb.ingress.kubernetes.io/healthcheck-path: /1.0/charts
 spec:
