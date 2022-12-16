@@ -1,7 +1,8 @@
-apiVersion: apps/v1beta1
+apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: trading-saveload
+  namespace: trading
 spec:
   revisionHistoryLimit: 2
   replicas: 1
@@ -23,7 +24,7 @@ spec:
       containers:
       # API container
         - name: trading-saveload
-          image: 583158373671.dkr.ecr.eu-west-1.amazonaws.com/naga/trading/saveload:master-2
+          image: 583158373671.dkr.ecr.eu-west-1.amazonaws.com/naga/trading/saveload:$TAG
           command: ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:8080"]
           imagePullPolicy: Always
           ports:

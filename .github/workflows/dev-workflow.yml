@@ -1,0 +1,91 @@
+name: "DEV | Build and Deploy"
+
+on:
+  push:
+    branches: [ master, canary, hotfix** ]
+
+env:
+  SLACK_BUILD_CHANNEL_ID: C030MJ85LMB # gh-builds
+  SLACK_DEV_DEPLOY_CHANNEL_ID: C035XB3NL8N # gh-deploy-dev
+  # REQUIRED - the name of the repository for the service
+  ECR_REPO: "naga/trading/saveload"
+  # REQUIRED - the name of the cache repository for the service, usually '${ECR_REPO}/cache'
+  ECR_CACHE_REPO: "naga/trading/saveload/cache"
+  # REQUIRED - k8s namespace for the service 
+  NAMESPACE: "" 
+  # REQUIRED - path to kustomize overlay to be applied to service
+  KUSTOMIZE_OVERLAY: "./kube/main/overlays/dev"
+  # REQUIRED - path to kustomize base
+  KUSTOMIZE_ROOT: "./kube/main"
+  # OPTIONAL - the ID of the CloudFront distribution. Used for CF Invalidations
+  CF_DISTRIBUTION_ID: ""
+  # OPTIONAL - Required if CF_DISTRIBUTION_ID is not empty
+  CF_INVALIDATION_PATHS: "/*"  # String of paths delimited by space: "/somePath1/* /somePath2/* /somePath3/subPath/*" 
+
+jobs:
+
+  slack_report_start:
+    runs-on: small-runner
+    outputs:
+      SLACK_BUILD_MESSAGE_ID: ${{ steps.slack.outputs.message_id }}
+    steps: 
+      - name: Notify Slack of Starting on gh-builds channel
+        id: slack
+        uses: voxmedia/github-action-slack-notify-build@v2
+        with:
+          channel_id: ${{ env.SLACK_BUILD_CHANNEL_ID }}
+          status: Starting Automated Service Build and Dev Deployment
+          color: 00FFFF
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+
+  intermediate:
+    needs: [slack_report_start]
+    runs-on: small-runner
+    outputs:
+      SLACK_BUILD_CHANNEL_ID: ${{ env.SLACK_BUILD_CHANNEL_ID }}
+      SLACK_BUILD_MESSAGE_ID: ${{ needs.slack_report_start.outputs.SLACK_BUILD_MESSAGE_ID }}
+      SLACK_DEV_DEPLOY_CHANNEL_ID: ${{ env.SLACK_DEV_DEPLOY_CHANNEL_ID }}
+      ECR_REPO: ${{ env.ECR_REPO }}
+      ECR_CACHE_REPO: ${{ env.ECR_CACHE_REPO }}
+      NAMESPACE: ${{ env.NAMESPACE }}
+      KUSTOMIZE_OVERLAY: ${{ env.KUSTOMIZE_OVERLAY }}
+      KUSTOMIZE_ROOT: ${{ env.KUSTOMIZE_ROOT }}
+      CF_DISTRIBUTION_ID: ${{ env.CF_DISTRIBUTION_ID }}
+      CF_INVALIDATION_PATHS: ${{ env.CF_INVALIDATION_PATHS }}
+    steps:
+      - run: exit 0
+  
+  call_build:
+    needs: [slack_report_start, intermediate]
+    uses: SwipeStoxGmbH/reusable-workflows/.github/workflows/default_build.yaml@master
+    with:
+      SLACK_BUILD_CHANNEL_ID: ${{ needs.intermediate.outputs.SLACK_BUILD_CHANNEL_ID }}
+      SLACK_BUILD_MESSAGE_ID: ${{ needs.intermediate.outputs.SLACK_BUILD_MESSAGE_ID }}
+      ECR_REPO: ${{ needs.intermediate.outputs.ECR_REPO }}
+      ECR_CACHE_REPO: ${{ needs.intermediate.outputs.ECR_CACHE_REPO }}
+    secrets:
+      slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
+      aws-access-key-id: ${{ secrets.DEV_AWS_ACCESS_KEY_ID }}
+      aws-secret-access-key: ${{ secrets.DEV_AWS_SECRET_ACCESS_KEY }}
+      aws-region: ${{ secrets.AWS_REGION_EU_WEST_1 }}
+      dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+      dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  call_deploy:
+    needs: [slack_report_start, intermediate, call_build]
+    uses: SwipeStoxGmbH/reusable-workflows/.github/workflows/default_deploy_k8s.yaml@master
+    with:
+      SLACK_DEV_DEPLOY_CHANNEL_ID: ${{ needs.intermediate.outputs.SLACK_DEV_DEPLOY_CHANNEL_ID }}
+      NAMESPACE: ${{ needs.intermediate.outputs.NAMESPACE }}
+      KUSTOMIZE_OVERLAY: ${{ needs.intermediate.outputs.KUSTOMIZE_OVERLAY }}
+      KUSTOMIZE_ROOT: ${{ needs.intermediate.outputs.KUSTOMIZE_ROOT }}
+      CF_DISTRIBUTION_ID: ${{ needs.intermediate.outputs.CF_DISTRIBUTION_ID }}
+      CF_INVALIDATION_PATHS: ${{ needs.intermediate.outputs.CF_INVALIDATION_PATHS }}
+    secrets:
+      slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
+      aws-access-key-id: ${{ secrets.DEV_AWS_ACCESS_KEY_ID }}
+      aws-secret-access-key: ${{ secrets.DEV_AWS_SECRET_ACCESS_KEY }}
+      aws-region: ${{ secrets.AWS_REGION_EU_WEST_1 }}
+      dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+      dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
