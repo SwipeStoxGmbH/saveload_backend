@@ -2,7 +2,7 @@ name: "DEV | Build and Deploy"
 
 on:
   push:
-    branches: [ master, canary, hotfix** ]
+    branches: [ master ]
 
 env:
   SLACK_BUILD_CHANNEL_ID: C030MJ85LMB # gh-builds
