@@ -1,0 +1,27 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: private-trading-saveload
+  namespace: trading
+  annotations:
+    kubernetes.io/ingress.class: "nginx-private"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+  labels:
+    environment: trading
+spec:
+  tls:
+  - hosts:
+    - "trading-saveload.int.naga.com"
+    secretName: int-sxdev-io-tls
+  rules:
+  - host: "trading-saveload.int.sxdev.io"
+    http:
+      paths:
+        - pathType: Prefix
+          path: /
+          backend:
+            service:
+              name: trading-saveload
+              port: 
+                number: 80

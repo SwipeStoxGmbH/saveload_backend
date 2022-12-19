@@ -1,0 +1,9 @@
+namespace: trading
+
+commonLabels:
+  app: trading-saveload
+  group: Trading
+
+resources:
+- deployment.yaml
+- service.yaml

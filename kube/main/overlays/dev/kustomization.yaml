@@ -2,3 +2,6 @@ namespace: trading
 
 bases:
 - ../../base
+
+resources:
+- ingress-private.yaml
